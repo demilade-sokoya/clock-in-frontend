@@ -7,8 +7,9 @@
  * The staff name comes from the session (GET /me, fetched by SessionProvider), so /me and
  * /attendance/today are both requested when this screen first loads.
  */
-import { Alert, Box, Button, Heading, Skeleton, Stack, Text } from '@chakra-ui/react'
+import { Alert, Box, Button, Flex, Heading, Skeleton, Stack, Text } from '@chakra-ui/react'
 import { useCallback, useEffect, useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import { clockIn, getToday } from '../api/attendance'
 import { ApiError } from '../api/client'
 import type { ClockInRecord } from '../api/types'
@@ -61,7 +62,7 @@ function StatusView({ record }: { record: ClockInRecord }) {
 
 /** @returns The Clock-In page. */
 export default function ClockInPage() {
-  const { user, signOut } = useSession()
+  const { user, signOut, isAdmin } = useSession()
   const [today, setToday] = useState<TodayState>({ kind: 'loading' })
 
   const loadToday = useCallback(async () => {
@@ -97,7 +98,7 @@ export default function ClockInPage() {
       setToday({ kind: 'ready', record })
       toaster.create({
         type: 'success',
-        // The SERVER's timestamp is authoritative, shown in the user's local time.
+        // The SERVER's timestamp is authoritative, shown in WAT.
         title: `You clocked in at ${formatTime(record.clockedInAt)}`,
       })
     } catch (error) {
@@ -124,6 +125,28 @@ export default function ClockInPage() {
   return (
     <AuthLayout>
       <Stack gap="6">
+        {/* Header: admins get a shortcut to the dashboard; everyone gets Sign out. */}
+        <Flex justify={isAdmin ? 'space-between' : 'flex-end'} align="center" gap="3" wrap="wrap">
+          {isAdmin && (
+            // Cosmetic only: the backend enforces the admin role on every /admin/* call.
+            <Button asChild variant="outline" size="sm" minH="11">
+              <RouterLink to="/admin">Admin dashboard</RouterLink>
+            </Button>
+          )}
+          <Button
+            variant="plain"
+            size="sm"
+            minH="11"
+            color="fg.muted"
+            textDecoration="underline"
+            textUnderlineOffset="3px"
+            _hover={{ color: 'brand.fg' }}
+            onClick={() => void signOut()}
+          >
+            Sign out
+          </Button>
+        </Flex>
+
         {today.kind === 'loading' && <LoadingSkeleton />}
 
         {today.kind === 'error' && (
@@ -172,20 +195,6 @@ export default function ClockInPage() {
           </Stack>
         )}
 
-        <Box textAlign="center">
-          <Button
-            variant="plain"
-            size="sm"
-            minH="11"
-            color="fg.muted"
-            textDecoration="underline"
-            textUnderlineOffset="3px"
-            _hover={{ color: 'brand.fg' }}
-            onClick={() => void signOut()}
-          >
-            Sign out
-          </Button>
-        </Box>
       </Stack>
     </AuthLayout>
   )
