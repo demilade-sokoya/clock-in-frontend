@@ -28,7 +28,7 @@ export function logout(): Promise<void> {
 
 /**
  * Fetches the signed-in staff member.
- * BACKEND: GET /me → 200 { id, firstName, lastName, email }.
+ * BACKEND: GET /me → 200 { id, firstName, lastName, email, roles }.
  * @param options.probe When true, a 401 is not treated as "session expired" (used by the startup check).
  * @throws {ApiError} 401, 403 STAFF_NOT_FOUND, or NETWORK/SERVER errors.
  */

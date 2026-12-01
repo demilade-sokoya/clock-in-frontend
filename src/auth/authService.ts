@@ -31,7 +31,7 @@ export async function login(username: string, password: string): Promise<Me> {
   // TODO(open-item-5): the AD bind format (UPN vs DOMAIN\user) is built by the backend, not here.
   // BACKEND: POST /auth/login { username, password } → 204 + session cookie.
   await authApi.login({ username, password })
-  // BACKEND: GET /me → 200 { id, firstName, lastName, email }; 403 STAFF_NOT_FOUND if the AD
+  // BACKEND: GET /me → 200 { id, firstName, lastName, email, roles }; 403 STAFF_NOT_FOUND if the AD
   // account has no staff record (surfaced on the Login screen).
   return authApi.getMe()
 }
