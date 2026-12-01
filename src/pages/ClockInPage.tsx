@@ -55,7 +55,6 @@ function StatusView({ record }: { record: ClockInRecord }) {
         Clocked in at {formatTime(record.clockedInAt)}
       </Heading>
       <Text color="fg.muted">{formatDate(record.clockedInAt)}</Text>
-      <Text color="fg.muted">{record.office.name}</Text>
     </Stack>
   )
 }
