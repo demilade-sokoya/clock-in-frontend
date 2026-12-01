@@ -3,23 +3,26 @@
  *
  * Lists staff from GET /admin/staff (search by name or username, 25 per page, server-side).
  * Search and page live in the URL query string. Role changes are made in a confirmation
- * dialog (the dialog arrives in the next commit).
+ * dialog.
  * Talks to: src/api/admin.ts → listStaff.
  */
 import { Alert, Button, Flex, Input, Stack, Text } from '@chakra-ui/react'
+import { useState } from 'react'
 import { listStaff } from '../../api/admin'
 import { Pagination } from '../../components/admin/Pagination'
+import { RoleChangeDialog, type RoleChange } from '../../components/admin/RoleChangeDialog'
 import { StaffTable } from '../../components/admin/StaffTable'
 import { useQueryState } from '../../hooks/useQueryState'
 import { useSearchBox } from '../../hooks/useSearchBox'
 import { useSession } from '../../auth/session-context'
+import { toaster } from '../../theme/toaster'
 import { useAdminQuery } from './useAdminQuery'
 
 const PAGE_SIZE = 25
 
 /** @returns The Staff tab. */
 export default function StaffTab() {
-  const { user } = useSession()
+  const { user, refresh } = useSession()
   const [params, update] = useQueryState()
   const page = Math.max(1, Number(params.get('page')) || 1)
   const q = params.get('q') ?? ''
@@ -28,6 +31,19 @@ export default function StaffTab() {
 
   const query = { q: q || undefined, page, pageSize: PAGE_SIZE }
   const { state, reload } = useAdminQuery(() => listStaff(query), JSON.stringify(query))
+  const [pending, setPending] = useState<RoleChange | null>(null)
+
+  /** The backend accepted the change: close the dialog, confirm with a toast, refresh the list. */
+  function handleChanged({ member, action }: RoleChange) {
+    setPending(null)
+    toaster.create({
+      type: 'success',
+      title: action === 'grant' ? `${member.name} is now an admin` : `${member.name} is no longer an admin`,
+    })
+    reload()
+    // Keep the session's roles current in case the change touched the signed-in user.
+    if (member.id === user?.id) void refresh()
+  }
 
   return (
     <Stack gap="4">
@@ -63,9 +79,7 @@ export default function StaffTab() {
           <StaffTable
             rows={state.status === 'ready' ? state.data.items : null}
             currentUserId={user?.id}
-            onChangeRole={() => {
-              // Wired to the confirmation dialog in the next commit.
-            }}
+            onChangeRole={(member, action) => setPending({ member, action })}
           />
           {state.status === 'ready' && (
             <Pagination
@@ -77,6 +91,8 @@ export default function StaffTab() {
           )}
         </>
       )}
+
+      <RoleChangeDialog change={pending} onClose={() => setPending(null)} onChanged={handleChanged} />
     </Stack>
   )
 }
