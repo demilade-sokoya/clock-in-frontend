@@ -34,9 +34,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           borderRadius="xl"
           borderWidth="1px"
           borderColor="brand.100"
-          borderTopWidth="4px"
-          borderTopColor="accent"
-          boxShadow="lg"
+          boxShadow="0 8px 24px -8px rgba(10, 95, 53, 0.18)"
           p={{ base: '6', md: '8' }}
         >
           {children}

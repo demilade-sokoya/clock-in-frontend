@@ -47,6 +47,10 @@ const config = defineConfig({
       bg: 'white',
       colorPalette: 'brand',
     },
+    // Browser surfaces themed from the palette instead of left at defaults.
+    '::selection': { bg: 'brand.200', color: 'brand.900' },
+    'h1, h2, h3': { textWrap: 'balance', letterSpacing: '-0.01em' },
+    'input': { caretColor: '{colors.brand.600}' },
   },
 })
 

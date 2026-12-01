@@ -114,10 +114,9 @@ export default function LoginPage() {
     <AuthLayout>
       <form onSubmit={handleSubmit} noValidate>
         <Stack gap="5">
-          <Stack gap="1">
-            <Heading size="xl">Sign in</Heading>
-            <Text color="fg.muted">Sign in to clock in for today.</Text>
-          </Stack>
+          <Heading size="xl" fontWeight="semibold">
+            Sign in
+          </Heading>
 
           {formError && (
             <Alert.Root status="error" role="alert">
@@ -128,7 +127,13 @@ export default function LoginPage() {
 
           <Field.Root invalid={usernameError !== null}>
             <Field.Label>Username</Field.Label>
-            <InputGroup endElement={<Text color="fg.muted" pe="1" whiteSpace="nowrap">@{env.emailDomain}</Text>}>
+            <InputGroup
+              endElement={
+                <Text color="fg.muted" fontSize="sm" pe="1" whiteSpace="nowrap">
+                  @{env.emailDomain}
+                </Text>
+              }
+            >
               <Input
                 minH="11"
                 size="lg"
@@ -138,6 +143,8 @@ export default function LoginPage() {
                   setUsernameError(null)
                 }}
                 onBlur={handleUsernameBlur}
+                // Reserve room for the fixed domain suffix so typed text never runs underneath it.
+                pe="13rem"
                 placeholder="firstName.lastName"
                 autoComplete="username"
                 autoCapitalize="off"

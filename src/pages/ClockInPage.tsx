@@ -43,11 +43,18 @@ function LoadingSkeleton() {
  */
 function StatusView({ record }: { record: ClockInRecord }) {
   return (
-    <Stack gap="2" align="center" textAlign="center" py="4">
-      <Text color="fg.muted">{formatDate(record.clockedInAt)}</Text>
-      <Heading size="2xl" color="brand.fg">
+    <Stack gap="1" align="center" textAlign="center" py="2">
+      {/* Drawn check mark (not an emoji) confirming the recorded state. */}
+      <Box color="brand.solid" mb="3" aria-hidden="true">
+        <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+          <circle cx="24" cy="24" r="22" stroke="currentColor" strokeWidth="2.5" />
+          <path d="M14 25l7 7 13-15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </Box>
+      <Heading size="2xl" fontWeight="semibold" color="brand.fg" css={{ fontVariantNumeric: 'tabular-nums' }}>
         Clocked in at {formatTime(record.clockedInAt)}
       </Heading>
+      <Text color="fg.muted">{formatDate(record.clockedInAt)}</Text>
       <Text color="fg.muted">{record.office.name}</Text>
     </Stack>
   )
@@ -137,7 +144,7 @@ export default function ClockInPage() {
         {today.kind === 'ready' && !today.record && (
           <Stack gap="6">
             <Stack gap="1">
-              <Heading size="2xl">
+              <Heading size="2xl" fontWeight="semibold">
                 {greeting()}, {user?.firstName}
               </Heading>
               <Text color="fg.muted">{formatDate()}</Text>
@@ -167,7 +174,16 @@ export default function ClockInPage() {
         )}
 
         <Box textAlign="center">
-          <Button variant="plain" size="sm" minH="11" color="fg.muted" onClick={() => void signOut()}>
+          <Button
+            variant="plain"
+            size="sm"
+            minH="11"
+            color="fg.muted"
+            textDecoration="underline"
+            textUnderlineOffset="3px"
+            _hover={{ color: 'brand.fg' }}
+            onClick={() => void signOut()}
+          >
             Sign out
           </Button>
         </Box>
