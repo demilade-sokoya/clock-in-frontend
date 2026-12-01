@@ -51,7 +51,7 @@ function SortHeader({
       : 'name:asc'
   return (
     <Table.ColumnHeader aria-sort={active ? (activeDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
-      <Button variant="plain" size="sm" px="0" fontWeight="semibold" minH="11" onClick={() => onSortChange(next)}>
+      <Button variant="plain" size="sm" px="0" fontWeight="semibold" minH="11" color="fg" onClick={() => onSortChange(next)}>
         {label}
         <SortIcon direction={active ? activeDirection : null} />
       </Button>
