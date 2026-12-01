@@ -153,3 +153,16 @@ export function presetRange(preset: Exclude<RangePreset, 'custom'>, now: Date = 
   const dow = (new Date(ymdToUtcMs(today)).getUTCDay() + 6) % 7
   return { from: addDays(today, -dow), to: today }
 }
+
+/**
+ * @param iso ISO 8601 UTC timestamp.
+ * @returns 24-hour WAT time like "08:42", used in the CSV export (sorts and parses cleanly in Excel).
+ */
+export function formatTime24(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-GB', {
+    timeZone: TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+}
