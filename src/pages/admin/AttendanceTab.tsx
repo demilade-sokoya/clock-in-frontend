@@ -7,15 +7,14 @@
  * Talks to: src/api/admin.ts → listAttendance.
  */
 import { Alert, Button, Flex, Input, Stack, Text } from '@chakra-ui/react'
-import { useEffect, useState } from 'react'
 import { listAttendance } from '../../api/admin'
 import type { AttendanceSort, Paginated, AttendanceRecord } from '../../api/types'
 import { AttendanceTable } from '../../components/admin/AttendanceTable'
 import { DateRangeFilter, type DateRangeValue } from '../../components/admin/DateRangeFilter'
 import { ExportButton } from '../../components/admin/ExportButton'
 import { Pagination } from '../../components/admin/Pagination'
-import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { useQueryState } from '../../hooks/useQueryState'
+import { useSearchBox } from '../../hooks/useSearchBox'
 import { isValidYmd, presetRange, type RangePreset } from '../../lib/time'
 import { useAdminQuery } from './useAdminQuery'
 
@@ -42,14 +41,8 @@ export default function AttendanceTab() {
   const rangeValid = isValidYmd(from) && isValidYmd(to) && from <= to
 
   // --- Search box: type freely, query the server ~300ms after the user stops typing ---
-  const [search, setSearch] = useState(q)
-  const debouncedSearch = useDebouncedValue(search, 300).trim()
-  useEffect(() => {
-    // Changing the search changes the result set, so return to page 1.
-    if (debouncedSearch !== q) update({ q: debouncedSearch, page: undefined })
-    // `q` is intentionally not a dependency: we only react to the user's typing settling.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch])
+  // Changing the search changes the result set, so return to page 1.
+  const [search, setSearch] = useSearchBox(q, (next) => update({ q: next, page: undefined }))
 
   const query = { q: q || undefined, from, to, page, pageSize: PAGE_SIZE, sort }
   const emptyPage: Paginated<AttendanceRecord> = { items: [], page: 1, pageSize: PAGE_SIZE, total: 0 }
