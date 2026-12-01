@@ -7,8 +7,17 @@
  */
 import { delay, http, HttpResponse } from 'msw'
 import { env } from '../config/env'
-import type { ApiErrorBody, LoginRequest, Me } from '../api/types'
-import type { ClockInRecord } from '../api/types'
+import type {
+  ApiErrorBody,
+  AttendanceRecord,
+  AttendanceSort,
+  ClockInRecord,
+  LoginRequest,
+  Me,
+  Paginated,
+} from '../api/types'
+import { addDays, daysInclusive, formatTime24, isValidYmd, MAX_EXPORT_DAYS, toWatDate, watDayStartMs } from '../lib/time'
+import { seedAttendance, type MockAttendance } from './data'
 import {
   endSession,
   getSessionUsername,
@@ -16,7 +25,7 @@ import {
   saveClockIn,
   startSession,
 } from './state'
-import { ensureStaff } from './store'
+import { ensureStaff, findStaffByUsername } from './store'
 import { getMockSwitch } from './switches'
 
 /** Builds the full URL a handler should match (respects VITE_API_BASE_URL). */
@@ -127,5 +136,175 @@ export const attendanceHandlers = [
   }),
 ]
 
+/**
+ * Shared gate for EVERY admin endpoint, in the order the real backend should apply it:
+ * 401 (no session) → office network → admin role. Returns an error response, or null to proceed.
+ * BACKEND: every /admin/* endpoint must enforce all three. Hiding UI is not security.
+ */
+function adminGate(): Response | null {
+  const username = getSessionUsername()
+  if (!username) return apiError(401, 'UNAUTHENTICATED', 'Not signed in')
+  const scenario = getMockSwitch()
+  if (scenario === 'error') return apiError(500, 'SERVER_ERROR', 'Unexpected error')
+  if (scenario === 'offsite') {
+    return apiError(403, 'NOT_ON_OFFICE_NETWORK', 'Request did not come from an office network')
+  }
+  const isAdmin = findStaffByUsername(username)?.roles.includes('admin') ?? false
+  if (scenario === 'forbidden' || scenario === 'employee' || !isAdmin) {
+    return apiError(403, 'FORBIDDEN', 'Admin access required')
+  }
+  return null
+}
+
+/**
+ * The seeded records plus the signed-in user's own clock-in today (if they made one in this
+ * mock), so a clock-in done in the app shows up in the admin table.
+ */
+function allAttendance(): MockAttendance[] {
+  const base = seedAttendance()
+  const username = getSessionUsername()
+  const own = getTodayClockIn()
+  if (!username || !own) return base
+  const person = ensureStaff(username)
+  const day = toWatDate(own.clockedInAt)
+  return [
+    // One clock-in per person per WAT day: the live record replaces any seeded one for today.
+    ...base.filter((r) => !(r.employee.id === person.id && toWatDate(r.clockedInAt) === day)),
+    {
+      id: 'ATT-900001',
+      employee: { id: person.id, name: person.name, username: person.username },
+      clockedInAt: own.clockedInAt,
+      device: { ip: '10.20.10.50', machineName: 'GBG-LT-0001.greenwichbank.local' },
+      userAgent: navigator.userAgent,
+    },
+  ]
+}
+
+/** Case-insensitive match on name, username, IP and machine name; EXACT match on record ID. */
+function matchesQuery(record: MockAttendance, q: string): boolean {
+  const needle = q.trim().toLowerCase()
+  if (!needle) return true
+  return (
+    record.employee.name.toLowerCase().includes(needle) ||
+    record.employee.username.toLowerCase().includes(needle) ||
+    record.id.toLowerCase() === needle ||
+    record.device.ip.includes(needle) ||
+    (record.device.machineName ?? '').toLowerCase().includes(needle)
+  )
+}
+
+/**
+ * Filters by search text and by the inclusive WAT date range. Records are stored in UTC and
+ * compared against WAT day boundaries: `from` starts at 00:00 WAT, `to` ends at 24:00 WAT.
+ */
+function filterAttendance(q: string, from: string, to: string): MockAttendance[] {
+  const start = watDayStartMs(from)
+  const end = watDayStartMs(addDays(to, 1))
+  return allAttendance().filter((r) => {
+    const at = new Date(r.clockedInAt).getTime()
+    return at >= start && at < end && matchesQuery(r, q)
+  })
+}
+
+/** Reads `page`/`pageSize` (defaults 1 and 25, pageSize capped at 100) and slices the items. */
+function paginate<T>(items: T[], params: URLSearchParams): Paginated<T> {
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const pageSize = Math.min(100, Math.max(1, Number(params.get('pageSize')) || 25))
+  return {
+    items: items.slice((page - 1) * pageSize, page * pageSize),
+    page,
+    pageSize,
+    total: items.length,
+  }
+}
+
+/** Escapes one CSV cell (quotes the value when it contains a comma, quote or newline). */
+function csvCell(value: string): string {
+  return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+export const adminAttendanceHandlers = [
+  // BACKEND: GET /admin/attendance?q&from&to&page&pageSize&sort → 200 Paginated<AttendanceRecord>
+  //   | 400 INVALID_RANGE | 401 | 403 FORBIDDEN | 403 NOT_ON_OFFICE_NETWORK.
+  http.get(url('/admin/attendance'), async ({ request }) => {
+    await latency()
+    const blocked = adminGate()
+    if (blocked) return blocked
+
+    const params = new URL(request.url).searchParams
+    const from = params.get('from') ?? ''
+    const to = params.get('to') ?? ''
+    if (!isValidYmd(from) || !isValidYmd(to) || from > to) {
+      return apiError(400, 'INVALID_RANGE', 'from and to must be valid dates with from <= to')
+    }
+
+    const sort = (params.get('sort') as AttendanceSort | null) ?? 'clockedInAt:desc'
+    const records = getMockSwitch() === 'empty' ? [] : filterAttendance(params.get('q') ?? '', from, to)
+    const byTime = (a: MockAttendance, b: MockAttendance) => a.clockedInAt.localeCompare(b.clockedInAt)
+    const byName = (a: MockAttendance, b: MockAttendance) => a.employee.name.localeCompare(b.employee.name)
+    records.sort((a, b) => {
+      if (sort === 'clockedInAt:asc') return byTime(a, b)
+      if (sort === 'name:asc') return byName(a, b) || byTime(b, a)
+      if (sort === 'name:desc') return byName(b, a) || byTime(b, a)
+      return byTime(b, a) // clockedInAt:desc (default): newest first
+    })
+
+    // userAgent is only for the CSV; the list response sticks to the AttendanceRecord shape.
+    const page = paginate(records, params)
+    const items: AttendanceRecord[] = page.items.map(({ userAgent: _ua, ...record }) => record)
+    return HttpResponse.json({ ...page, items })
+  }),
+
+  // BACKEND: GET /admin/attendance/export?q&from&to → 200 text/csv
+  //   + Content-Disposition: attachment; filename="attendance_<from>_to_<to>.csv"
+  //   | 400 RANGE_REQUIRED | 400 RANGE_TOO_LARGE | 401 | 403 FORBIDDEN | 403 NOT_ON_OFFICE_NETWORK.
+  // Columns: ID, Name, Username, Date (WAT), Time (WAT), Timestamp (ISO UTC), IP, Machine name, User agent.
+  http.get(url('/admin/attendance/export'), async ({ request }) => {
+    await latency()
+    const blocked = adminGate()
+    if (blocked) return blocked
+    if (getMockSwitch() === 'exportfail') return apiError(500, 'SERVER_ERROR', 'Export failed')
+
+    const params = new URL(request.url).searchParams
+    const from = params.get('from') ?? ''
+    const to = params.get('to') ?? ''
+    if (!isValidYmd(from) || !isValidYmd(to) || from > to) {
+      return apiError(400, 'RANGE_REQUIRED', 'A valid from and to date are required')
+    }
+    if (daysInclusive(from, to) > MAX_EXPORT_DAYS) {
+      return apiError(400, 'RANGE_TOO_LARGE', 'Export is limited to 1 year at a time')
+    }
+
+    // Same filters as the list, but every page, newest first.
+    const records = getMockSwitch() === 'empty' ? [] : filterAttendance(params.get('q') ?? '', from, to)
+    records.sort((a, b) => b.clockedInAt.localeCompare(a.clockedInAt))
+
+    const header = ['ID', 'Name', 'Username', 'Date (WAT)', 'Time (WAT)', 'Timestamp (ISO UTC)', 'IP', 'Machine name', 'User agent']
+    const rows = records.map((r) =>
+      [
+        r.id,
+        r.employee.name,
+        r.employee.username,
+        toWatDate(r.clockedInAt),
+        formatTime24(r.clockedInAt),
+        r.clockedInAt,
+        r.device.ip,
+        r.device.machineName ?? '',
+        r.userAgent,
+      ]
+        .map(csvCell)
+        .join(','),
+    )
+
+    return new HttpResponse([header.join(','), ...rows].join('\r\n'), {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="attendance_${from}_to_${to}.csv"`,
+      },
+    })
+  }),
+]
+
 /** All handlers registered with the MSW worker. */
-export const handlers = [...authHandlers, ...attendanceHandlers]
+export const handlers = [...authHandlers, ...attendanceHandlers, ...adminAttendanceHandlers]
