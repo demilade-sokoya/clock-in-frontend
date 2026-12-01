@@ -13,7 +13,6 @@ import {
   endSession,
   getSessionUsername,
   getTodayClockIn,
-  MOCK_OFFICE,
   saveClockIn,
   startSession,
 } from './state'
@@ -40,6 +39,7 @@ function meFor(username: string): Me {
     firstName: cap(first),
     lastName: cap(last.replace(/\d+$/, '')),
     email: `${username}@${env.emailDomain}`,
+    roles: ['employee', 'admin'],
   }
 }
 
@@ -83,7 +83,7 @@ export const authHandlers = [
 function earlierToday(): ClockInRecord {
   const d = new Date()
   d.setHours(8, 15, 0, 0)
-  return { clockedInAt: d.toISOString(), office: MOCK_OFFICE }
+  return { clockedInAt: d.toISOString() }
 }
 
 /** @returns Today's existing clock-in (real mock state, or the `already` scenario), if any. */
@@ -92,7 +92,7 @@ function existingClockIn(): ClockInRecord | null {
 }
 
 export const attendanceHandlers = [
-  // BACKEND: GET /attendance/today → 200 { clockedIn, clockedInAt?, office? } | 401.
+  // BACKEND: GET /attendance/today → 200 { clockedIn, clockedInAt? } | 401.
   http.get(url('/attendance/today'), async () => {
     await latency()
     if (!getSessionUsername()) return apiError(401, 'UNAUTHENTICATED', 'Not signed in')
@@ -100,9 +100,9 @@ export const attendanceHandlers = [
     return HttpResponse.json(existing ? { clockedIn: true, ...existing } : { clockedIn: false })
   }),
 
-  // BACKEND: POST /attendance/clock-in → 201 { clockedInAt, office }
-  //   | 401 | 403 NOT_ON_OFFICE_NETWORK | 409 ALREADY_CLOCKED_IN { clockedInAt, office }.
-  // The server (not the browser) decides the time and checks the office IP range.
+  // BACKEND: POST /attendance/clock-in → 201 { clockedInAt }
+  //   | 401 | 403 NOT_ON_OFFICE_NETWORK | 409 ALREADY_CLOCKED_IN { clockedInAt }.
+  // The server (not the browser) decides the time and checks the office network.
   http.post(url('/attendance/clock-in'), async () => {
     await latency()
     if (!getSessionUsername()) return apiError(401, 'UNAUTHENTICATED', 'Not signed in')
@@ -117,7 +117,7 @@ export const attendanceHandlers = [
     const existing = existingClockIn()
     if (existing) return apiError(409, 'ALREADY_CLOCKED_IN', 'Already clocked in today', existing)
 
-    const record = saveClockIn({ clockedInAt: new Date().toISOString(), office: MOCK_OFFICE })
+    const record = saveClockIn({ clockedInAt: new Date().toISOString() })
     return HttpResponse.json(record, { status: 201 })
   }),
 ]

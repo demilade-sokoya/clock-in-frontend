@@ -5,13 +5,10 @@
  * like the real long-lived cookie and server-side attendance record would.
  * Not used when mocks are off.
  */
-import type { ClockInRecord, Office } from '../api/types'
+import type { ClockInRecord } from '../api/types'
 
 const SESSION_KEY = 'mock.session'
 const CLOCKIN_KEY = 'mock.clockin'
-
-/** The single fake office every mocked clock-in is attributed to. */
-export const MOCK_OFFICE: Office = { id: 'office-lagos-hq', name: 'Lagos Head Office' }
 
 function read<T>(key: string): T | null {
   try {
@@ -55,7 +52,7 @@ function today(): string {
 export function getTodayClockIn(): ClockInRecord | null {
   const stored = read<ClockInRecord & { day: string; username: string }>(CLOCKIN_KEY)
   if (!stored || stored.day !== today() || stored.username !== getSessionUsername()) return null
-  return { clockedInAt: stored.clockedInAt, office: stored.office }
+  return { clockedInAt: stored.clockedInAt }
 }
 
 /** Saves a clock-in for today and returns it. */

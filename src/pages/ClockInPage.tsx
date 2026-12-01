@@ -39,7 +39,7 @@ function LoadingSkeleton() {
 
 /**
  * The status view: shown after clocking in, and on any later visit that day.
- * @param props.record The server's clock-in record (authoritative time + office).
+ * @param props.record The server's clock-in record (authoritative time).
  */
 function StatusView({ record }: { record: ClockInRecord }) {
   return (
@@ -67,10 +67,10 @@ export default function ClockInPage() {
   const loadToday = useCallback(async () => {
     setToday({ kind: 'loading' })
     try {
-      // BACKEND: GET /attendance/today → { clockedIn, clockedInAt?, office? }.
+      // BACKEND: GET /attendance/today → { clockedIn, clockedInAt? }.
       const result = await getToday()
-      const record = result.clockedIn && result.clockedInAt && result.office
-        ? { clockedInAt: result.clockedInAt, office: result.office }
+      const record = result.clockedIn && result.clockedInAt
+        ? { clockedInAt: result.clockedInAt }
         : null
       setToday({ kind: 'ready', record })
     } catch {
@@ -92,7 +92,7 @@ export default function ClockInPage() {
     setSubmitting(true)
     setActionError(null)
     try {
-      // BACKEND: POST /attendance/clock-in → 201 { clockedInAt, office }.
+      // BACKEND: POST /attendance/clock-in → 201 { clockedInAt }.
       const record = await clockIn()
       setToday({ kind: 'ready', record })
       toaster.create({
@@ -104,13 +104,13 @@ export default function ClockInPage() {
       if (error instanceof ApiError && error.code === 'ALREADY_CLOCKED_IN' && error.body) {
         // Why this is NOT an error: the user's goal (be clocked in) is already met, e.g. they
         // clocked in on another device. Show the existing record instead of scaring them.
-        // BACKEND: the 409 body must include `clockedInAt` and `office` at the top level.
-        const { clockedInAt, office } = error.body as unknown as ClockInRecord
-        setToday({ kind: 'ready', record: { clockedInAt, office } })
+        // BACKEND: the 409 body must include `clockedInAt` at the top level.
+        const { clockedInAt } = error.body as unknown as ClockInRecord
+        setToday({ kind: 'ready', record: { clockedInAt } })
       } else if (error instanceof ApiError && error.code === 'NOT_ON_OFFICE_NETWORK') {
-        // TODO(open-item-3): confirm whether the existing API already enforces office IP ranges
+        // TODO(open-item-3): confirm whether the existing API already enforces the office network
         // and which error it returns; adjust the code handled here if it differs.
-        // BACKEND: 403 NOT_ON_OFFICE_NETWORK — the server checks the office IP ranges.
+        // BACKEND: 403 NOT_ON_OFFICE_NETWORK — the server checks the office network.
         setActionError('offsite')
       } else {
         // 401 is handled globally (back to Login); everything else offers a retry.

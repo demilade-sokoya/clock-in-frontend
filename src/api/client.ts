@@ -15,7 +15,7 @@ export class ApiError extends Error {
   /** HTTP status, or 0 when the request never reached the server. */
   readonly status: number
   readonly code: ApiErrorCode
-  /** The full parsed JSON body, if any (the 409 carries `clockedInAt` + `office` here). */
+  /** The full parsed JSON body, if any (the 409 carries `clockedInAt` here). */
   readonly body?: ApiErrorBody
 
   constructor(status: number, code: ApiErrorCode, message: string, body?: ApiErrorBody) {
