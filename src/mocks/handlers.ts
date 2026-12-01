@@ -25,7 +25,7 @@ import {
   saveClockIn,
   startSession,
 } from './state'
-import { ensureStaff, findStaffByUsername } from './store'
+import { adminCount, ensureStaff, findStaffByUsername, getStaff, setAdmin } from './store'
 import { getMockSwitch } from './switches'
 
 /** Builds the full URL a handler should match (respects VITE_API_BASE_URL). */
@@ -306,5 +306,55 @@ export const adminAttendanceHandlers = [
   }),
 ]
 
+export const adminStaffHandlers = [
+  // BACKEND: GET /admin/staff?q&page&pageSize → 200 Paginated<StaffMember>
+  //   | 401 | 403 FORBIDDEN | 403 NOT_ON_OFFICE_NETWORK. `q` matches name or username.
+  http.get(url('/admin/staff'), async ({ request }) => {
+    await latency()
+    const blocked = adminGate()
+    if (blocked) return blocked
+
+    const params = new URL(request.url).searchParams
+    const needle = (params.get('q') ?? '').trim().toLowerCase()
+    const matches = getMockSwitch() === 'empty'
+      ? []
+      : getStaff()
+          .filter((s) => !needle || s.name.toLowerCase().includes(needle) || s.username.includes(needle))
+          .sort((a, b) => a.name.localeCompare(b.name))
+    return HttpResponse.json(paginate(matches, params))
+  }),
+
+  // BACKEND: PUT /admin/staff/:id/roles/admin → 204 | 404 STAFF_NOT_FOUND (+ the common admin errors).
+  http.put(url('/admin/staff/:id/roles/admin'), async ({ params }) => {
+    await latency()
+    const blocked = adminGate()
+    if (blocked) return blocked
+    return setAdmin(String(params.id), true)
+      ? new HttpResponse(null, { status: 204 })
+      : apiError(404, 'STAFF_NOT_FOUND', 'No such staff member')
+  }),
+
+  // BACKEND: DELETE /admin/staff/:id/roles/admin → 204 | 404 STAFF_NOT_FOUND
+  //   | 409 LAST_ADMIN (the last remaining admin can never be removed) (+ the common admin errors).
+  http.delete(url('/admin/staff/:id/roles/admin'), async ({ params }) => {
+    await latency()
+    const blocked = adminGate()
+    if (blocked) return blocked
+
+    const target = getStaff().find((s) => s.id === String(params.id))
+    if (!target) return apiError(404, 'STAFF_NOT_FOUND', 'No such staff member')
+    if (getMockSwitch() === 'lastadmin' || (target.roles.includes('admin') && adminCount() <= 1)) {
+      return apiError(409, 'LAST_ADMIN', "You can't remove the last admin")
+    }
+    setAdmin(target.id, false)
+    return new HttpResponse(null, { status: 204 })
+  }),
+]
+
 /** All handlers registered with the MSW worker. */
-export const handlers = [...authHandlers, ...attendanceHandlers, ...adminAttendanceHandlers]
+export const handlers = [
+  ...authHandlers,
+  ...attendanceHandlers,
+  ...adminAttendanceHandlers,
+  ...adminStaffHandlers,
+]
