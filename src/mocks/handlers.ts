@@ -16,6 +16,7 @@ import {
   saveClockIn,
   startSession,
 } from './state'
+import { ensureStaff } from './store'
 import { getMockSwitch } from './switches'
 
 /** Builds the full URL a handler should match (respects VITE_API_BASE_URL). */
@@ -30,16 +31,19 @@ export function apiError(status: number, code: string, message: string, extra: o
 /** Simulated network latency so loading states are visible. */
 export const latency = () => delay(500)
 
-/** Turns "jane.doe" into a Me record ("Jane Doe") for the mocked /me response. */
+/**
+ * Builds the mocked /me response from the staff directory, so roles granted or removed in
+ * the Staff tab are reflected. `?mock=employee` forces employee-only.
+ */
 function meFor(username: string): Me {
-  const [first = 'Staff', last = 'Member'] = username.split('.')
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+  const member = ensureStaff(username)
+  const [firstName = '', ...rest] = member.name.split(' ')
   return {
-    id: `staff-${username}`,
-    firstName: cap(first),
-    lastName: cap(last.replace(/\d+$/, '')),
-    email: `${username}@${env.emailDomain}`,
-    roles: ['employee', 'admin'],
+    id: member.id,
+    firstName,
+    lastName: rest.join(' '),
+    email: `${member.username}@${env.emailDomain}`,
+    roles: getMockSwitch() === 'employee' ? ['employee'] : member.roles,
   }
 }
 
@@ -67,7 +71,8 @@ export const authHandlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
-  // BACKEND: GET /me → 200 { id, firstName, lastName, email } | 401 | 403 STAFF_NOT_FOUND.
+  // BACKEND: GET /me → 200 { id, firstName, lastName, email, roles } | 401 | 403 STAFF_NOT_FOUND.
+  // `roles` only drives which UI is shown; the backend enforces roles on every /admin/* call.
   http.get(url('/me'), async () => {
     await latency()
     const username = getSessionUsername()

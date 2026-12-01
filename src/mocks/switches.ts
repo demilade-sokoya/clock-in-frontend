@@ -5,7 +5,16 @@
  * The value is saved in sessionStorage so it survives in-app navigation (React Router
  * drops the query string) and reloads, until you open another `?mock=` URL or `?mock=none`.
  *
- * Supported: badlogin | locked | ratelimited | nostaff | offsite | already | error
+ * Supported:
+ *   badlogin | locked | ratelimited | nostaff   (login / me)
+ *   offsite   403 NOT_ON_OFFICE_NETWORK on clock-in AND every admin endpoint
+ *   already   already clocked in today
+ *   error     500 on clock-in AND every admin endpoint
+ *   employee  /me returns only ["employee"] (no admin button; /admin redirects)
+ *   forbidden admin endpoints return 403 FORBIDDEN (lost-admin flow)
+ *   lastadmin removing an admin returns 409 LAST_ADMIN
+ *   exportfail the CSV export returns 500
+ *   empty     admin lists return no results
  */
 
 export type MockSwitch =
@@ -16,6 +25,11 @@ export type MockSwitch =
   | 'offsite'
   | 'already'
   | 'error'
+  | 'employee'
+  | 'forbidden'
+  | 'lastadmin'
+  | 'exportfail'
+  | 'empty'
 
 const KEY = 'mock.switch'
 
