@@ -12,6 +12,7 @@ import { listAttendance } from '../../api/admin'
 import type { AttendanceSort, Paginated, AttendanceRecord } from '../../api/types'
 import { AttendanceTable } from '../../components/admin/AttendanceTable'
 import { DateRangeFilter, type DateRangeValue } from '../../components/admin/DateRangeFilter'
+import { ExportButton } from '../../components/admin/ExportButton'
 import { Pagination } from '../../components/admin/Pagination'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { useQueryState } from '../../hooks/useQueryState'
@@ -86,6 +87,7 @@ export default function AttendanceTab() {
           />
           <DateRangeFilter range={range} from={from} to={to} onChange={handleRangeChange} />
         </Flex>
+        <ExportButton q={q || undefined} from={from} to={to} />
       </Flex>
 
       <Text color="fg.muted" aria-live="polite" minH="6">
