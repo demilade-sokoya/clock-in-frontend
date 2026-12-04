@@ -15,11 +15,12 @@ import { ApiError } from '../api/client'
 import type { ClockInRecord } from '../api/types'
 import { useSession } from '../auth/session-context'
 import { AuthLayout } from '../components/AuthLayout'
-import { formatDate, formatTime, greeting } from '../lib/time'
+import { AttendanceIcon } from '../components/AttendanceIcon'
+import { formatDate, formatTime, formatTime24, greeting, toWatDate } from '../lib/time'
 import { toaster } from '../theme/toaster'
 
 /** Failure shown under the Clock in button: wrong network, or anything else (retryable). */
-type ActionError = 'offsite' | 'generic' | null
+type ActionError = 'offsite' | 'generic' | 'device-used' | 'device-required' | null
 
 /** What the page knows about today: still loading, failed to load, or a result. */
 type TodayState =
@@ -44,7 +45,7 @@ function LoadingSkeleton() {
  */
 function StatusView({ record }: { record: ClockInRecord }) {
   return (
-    <Stack gap="1" align="center" textAlign="center" py="2">
+    <Stack gap="3" align="center" textAlign="center" py="7" px="4" bg="brand.subtle" borderWidth="1px" borderColor="brand.100" borderRadius="2xl" role="status">
       {/* Drawn check mark (not an emoji) confirming the recorded state. */}
       <Box color="brand.solid" mb="3" aria-hidden="true">
         <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
@@ -52,10 +53,13 @@ function StatusView({ record }: { record: ClockInRecord }) {
           <path d="M14 25l7 7 13-15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </Box>
-      <Heading size="2xl" fontWeight="semibold" color="brand.fg" css={{ fontVariantNumeric: 'tabular-nums' }}>
-        Clocked in at {formatTime(record.clockedInAt)}
+      <Heading size="lg" fontWeight="semibold" color="brand.fg">
+        You're checked in
       </Heading>
-      <Text color="fg.muted">{formatDate(record.clockedInAt)}</Text>
+      <Text fontSize="xs" fontWeight="medium" color="brand.fg" textTransform="uppercase" letterSpacing="0.08em">Recorded arrival time</Text>
+      <Text fontSize={{ base: '2xl', md: '3xl' }} fontWeight="semibold" color="brand.800" css={{ fontVariantNumeric: 'tabular-nums' }}>{formatTime(record.clockedInAt)} <Text as="span" fontSize="sm">WAT</Text></Text>
+      <Text fontSize="sm" color="brand.fg">{formatDate(record.clockedInAt)}</Text>
+      <Text fontSize="sm" color="fg.muted">Your attendance for today has been saved.</Text>
     </Stack>
   )
 }
@@ -64,6 +68,17 @@ function StatusView({ record }: { record: ClockInRecord }) {
 export default function ClockInPage() {
   const { user, signOut, isAdmin } = useSession()
   const [today, setToday] = useState<TodayState>({ kind: 'loading' })
+  const [now, setNow] = useState(() => new Date())
+  const day = toWatDate(now)
+  useEffect(() => {
+    const refreshTime = () => setNow(new Date())
+    const timer = window.setInterval(refreshTime, 1_000)
+    window.addEventListener('focus', refreshTime)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshTime)
+    }
+  }, [])
 
   const loadToday = useCallback(async () => {
     setToday({ kind: 'loading' })
@@ -82,10 +97,11 @@ export default function ClockInPage() {
 
   useEffect(() => {
     void loadToday()
-  }, [loadToday])
+  }, [loadToday, day])
 
   const [submitting, setSubmitting] = useState(false)
   const [actionError, setActionError] = useState<ActionError>(null)
+  const [deviceErrorMessage, setDeviceErrorMessage] = useState('')
 
   /** Sends the clock-in and switches to the status view on success (or on a 409). */
   async function handleClockIn() {
@@ -108,6 +124,12 @@ export default function ClockInPage() {
         // BACKEND: the 409 body must include `clockedInAt` at the top level.
         const { clockedInAt } = error.body as unknown as ClockInRecord
         setToday({ kind: 'ready', record: { clockedInAt } })
+      } else if (error instanceof ApiError && error.code === 'DEVICE_ALREADY_USED') {
+        setDeviceErrorMessage(error.message)
+        setActionError('device-used')
+      } else if (error instanceof ApiError && error.code === 'DEVICE_IDENTITY_REQUIRED') {
+        setDeviceErrorMessage(error.message)
+        setActionError('device-required')
       } else if (error instanceof ApiError && error.code === 'NOT_ON_OFFICE_NETWORK') {
         // TODO(open-item-3): confirm whether the existing API already enforces the office network
         // and which error it returns; adjust the code handled here if it differs.
@@ -123,7 +145,7 @@ export default function ClockInPage() {
   }
 
   return (
-    <AuthLayout>
+    <AuthLayout cardWidth="520px">
       <Stack gap="6">
         {/* Header: admins get a shortcut to the dashboard; everyone gets Sign out. */}
         <Flex justify={isAdmin ? 'space-between' : 'flex-end'} align="center" gap="3" wrap="wrap">
@@ -133,7 +155,7 @@ export default function ClockInPage() {
               <RouterLink to="/admin">Admin dashboard</RouterLink>
             </Button>
           )}
-          <Button
+          {!user?.persistentBrowser && <Button
             variant="plain"
             size="sm"
             minH="11"
@@ -144,8 +166,19 @@ export default function ClockInPage() {
             onClick={() => void signOut()}
           >
             Sign out
-          </Button>
+          </Button>}
         </Flex>
+
+        <Stack gap="2" textAlign="center">
+          <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.12em" textTransform="uppercase" color="brand.fg">Staff attendance</Text>
+          <Heading size="2xl" fontWeight="semibold">{greeting(now)}, {user?.firstName}</Heading>
+          <Text color="fg.muted" fontSize="sm">{formatDate(now)}</Text>
+        </Stack>
+        <Stack gap="2" align="center" py="6" borderWidth="1px" borderColor="gray.200" borderRadius="2xl" bg="gray.50">
+          <Flex align="center" gap="2"><Box w="2" h="2" borderRadius="full" bg="brand.500" /><Text fontSize="xs" fontWeight="medium" color="fg.muted">LIVE WAT CLOCK</Text></Flex>
+          <Text asChild fontSize={{ base: '4xl', md: '5xl' }} fontWeight="semibold" lineHeight="1.2" color="brand.800" letterSpacing="-0.03em" css={{ fontVariantNumeric: 'tabular-nums' }}><time dateTime={now.toISOString()}>{formatTime24(now.toISOString())}</time></Text>
+          <Text fontSize="xs" color="fg.muted">West Africa Time · UTC+1</Text>
+        </Stack>
 
         {today.kind === 'loading' && <LoadingSkeleton />}
 
@@ -165,17 +198,16 @@ export default function ClockInPage() {
 
         {today.kind === 'ready' && !today.record && (
           <Stack gap="6">
-            <Stack gap="1">
-              <Heading size="2xl" fontWeight="semibold">
-                {greeting()}, {user?.firstName}
-              </Heading>
-              <Text color="fg.muted">{formatDate()}</Text>
-            </Stack>
+            <Text textAlign="center" color="fg.muted" fontSize="sm">Ready to start your day? Record your arrival below.</Text>
             {actionError && (
               <Alert.Root status="error" role="alert">
                 <Alert.Indicator />
                 <Alert.Title>
-                  {actionError === 'offsite'
+                  {actionError === 'device-used'
+                    ? deviceErrorMessage
+                    : actionError === 'device-required'
+                    ? deviceErrorMessage
+                    : actionError === 'offsite'
                     ? 'You need to be connected to the office Wi-Fi to clock in.'
                     : 'Something went wrong. Please try again.'}
                 </Alert.Title>
@@ -186,11 +218,14 @@ export default function ClockInPage() {
               minH={{ base: '16', md: '20' }}
               fontSize="xl"
               colorPalette="brand"
+              borderRadius="xl"
+              boxShadow="0 8px 18px -8px rgba(10,95,53,0.5)"
               loading={submitting}
               disabled={submitting}
               onClick={handleClockIn}
             >
-              {actionError === 'generic' ? 'Try again' : 'Clock in'}
+              <AttendanceIcon kind="clock" />
+              {actionError === 'generic' ? 'Try again' : 'Clock In'}
             </Button>
           </Stack>
         )}
@@ -199,3 +234,4 @@ export default function ClockInPage() {
     </AuthLayout>
   )
 }
+
