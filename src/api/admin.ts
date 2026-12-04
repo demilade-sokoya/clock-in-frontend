@@ -14,6 +14,8 @@ import type {
   Paginated,
   StaffMember,
   StaffQuery,
+  RecoveryHistoryEvent,
+  AttendanceSummary,
 } from './types'
 
 /**
@@ -27,6 +29,10 @@ export function listAttendance(query: AttendanceQuery): Promise<Paginated<Attend
   return request<Paginated<AttendanceRecord>>('GET', '/admin/attendance', {
     query: { ...query },
   })
+}
+
+export function getAttendanceSummary(): Promise<AttendanceSummary> {
+  return request('GET', '/admin/attendance/summary')
 }
 
 /**
@@ -48,13 +54,25 @@ export function listStaff(query: StaffQuery): Promise<Paginated<StaffMember>> {
   return request<Paginated<StaffMember>>('GET', '/admin/staff', { query: { ...query } })
 }
 
+export function issueBrowserRecovery(staffId: string): Promise<{ recoveryId: string; expiresAt: string }> {
+  return request('POST', `/admin/staff/${encodeURIComponent(staffId)}/browser-recovery`)
+}
+
+export function setAccountStatus(staffId: string, status: StaffMember['accountStatus']): Promise<void> {
+  return request('PUT', `/admin/staff/${encodeURIComponent(staffId)}/status`, { body: { status } })
+}
+
+export function getRecoveryHistory(staffId: string, page: number): Promise<Paginated<RecoveryHistoryEvent>> {
+  return request('GET', `/admin/staff/${encodeURIComponent(staffId)}/recovery-history`, { query: { page } })
+}
+
 /**
  * Grants the admin role.
  * BACKEND: PUT /admin/staff/:id/roles/admin → 204.
  * @throws {ApiError} 404 STAFF_NOT_FOUND, 403 FORBIDDEN, 403 NOT_ON_OFFICE_NETWORK, 401, or NETWORK/SERVER errors.
  */
-export function grantAdmin(staffId: string): Promise<void> {
-  return request<void>('PUT', `/admin/staff/${encodeURIComponent(staffId)}/roles/admin`)
+export function grantAdmin(staffId: string, role: 'admin' | 'superadmin' = 'admin'): Promise<void> {
+  return request<void>('PUT', `/admin/staff/${encodeURIComponent(staffId)}/roles/${role}`)
 }
 
 /**
@@ -62,6 +80,7 @@ export function grantAdmin(staffId: string): Promise<void> {
  * BACKEND: DELETE /admin/staff/:id/roles/admin → 204.
  * @throws {ApiError} 404 STAFF_NOT_FOUND, 409 LAST_ADMIN, 403 FORBIDDEN, 403 NOT_ON_OFFICE_NETWORK, 401, or NETWORK/SERVER errors.
  */
-export function revokeAdmin(staffId: string): Promise<void> {
-  return request<void>('DELETE', `/admin/staff/${encodeURIComponent(staffId)}/roles/admin`)
+export function revokeAdmin(staffId: string, role: 'admin' | 'superadmin' = 'admin'): Promise<void> {
+  return request<void>('DELETE', `/admin/staff/${encodeURIComponent(staffId)}/roles/${role}`)
 }
+

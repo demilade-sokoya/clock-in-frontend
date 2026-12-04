@@ -40,6 +40,8 @@ export function ensureStaff(username: string): StaffMember {
     name: name || username,
     username: username.toLowerCase(),
     roles: ['employee', 'admin'],
+    accountStatus: 'active',
+    browserStatus: 'registered',
   }
   staff = [...staff, created]
   return created

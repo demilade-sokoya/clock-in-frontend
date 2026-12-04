@@ -57,6 +57,8 @@ export function seedStaff(): StaffMember[] {
       name: `${first} ${last}`,
       username: `${first}.${last}`.toLowerCase(),
       roles,
+      accountStatus: 'active',
+      browserStatus: 'not_registered',
     }
   })
 }

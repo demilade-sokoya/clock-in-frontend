@@ -58,6 +58,9 @@ export interface RequestOptions {
 
 /** Known codes; anything else from the server is treated as SERVER_ERROR. */
 const KNOWN_CODES: readonly string[] = [
+  'ACCOUNT_DISABLED',
+  'BROWSER_RECOVERY_REQUIRED',
+  'BROWSER_ASSIGNED',
   'INVALID_CREDENTIALS',
   'ACCOUNT_LOCKED',
   'TOO_MANY_ATTEMPTS',
@@ -70,6 +73,10 @@ const KNOWN_CODES: readonly string[] = [
   'RANGE_TOO_LARGE',
   'LAST_ADMIN',
   'UNAUTHENTICATED',
+  'ROLE_FORBIDDEN',
+  'SELF_ROLE_CHANGE',
+  'DEVICE_ALREADY_USED',
+  'DEVICE_IDENTITY_REQUIRED',
 ]
 
 /** Builds `?a=1&b=2`, skipping empty values. Returns "" when there is nothing to send. */
