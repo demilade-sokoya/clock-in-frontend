@@ -8,10 +8,14 @@
  */
 import { Alert, Button, Flex, Input, Stack, Text } from '@chakra-ui/react'
 import { useState } from 'react'
-import { listStaff } from '../../api/admin'
+import { issueBrowserRecovery, listStaff } from '../../api/admin'
+import type { StaffMember } from '../../api/types'
 import { Pagination } from '../../components/admin/Pagination'
 import { RoleChangeDialog, type RoleChange } from '../../components/admin/RoleChangeDialog'
 import { StaffTable } from '../../components/admin/StaffTable'
+import { RecoveryHistory } from '../../components/admin/RecoveryHistory'
+import { AccountStatusDialog } from '../../components/admin/AccountStatusDialog'
+import { formatShortDate, formatTime } from '../../lib/time'
 import { useQueryState } from '../../hooks/useQueryState'
 import { useSearchBox } from '../../hooks/useSearchBox'
 import { useSession } from '../../auth/session-context'
@@ -32,13 +36,26 @@ export default function StaffTab() {
   const query = { q: q || undefined, page, pageSize: PAGE_SIZE }
   const { state, reload } = useAdminQuery(() => listStaff(query), JSON.stringify(query))
   const [pending, setPending] = useState<RoleChange | null>(null)
+  const [recoveryTarget, setRecoveryTarget] = useState<StaffMember | null>(null)
+  const [recovery, setRecovery] = useState<{ recoveryId: string; expiresAt: string } | null>(null)
+  const [issuing, setIssuing] = useState(false)
+  const [historyTarget, setHistoryTarget] = useState<StaffMember | null>(null)
+  const [statusTarget, setStatusTarget] = useState<StaffMember | null>(null)
+
+  async function recoverBrowser() {
+    if (!recoveryTarget) return
+    setIssuing(true)
+    try { setRecovery(await issueBrowserRecovery(recoveryTarget.id)); reload() }
+    catch (error) { toaster.create({ type: 'error', title: error instanceof Error ? error.message : 'Recovery failed.' }) }
+    finally { setIssuing(false) }
+  }
 
   /** The backend accepted the change: close the dialog, confirm with a toast, refresh the list. */
-  function handleChanged({ member, action }: RoleChange) {
+  function handleChanged({ member, action, role = 'admin' }: RoleChange) {
     setPending(null)
     toaster.create({
       type: 'success',
-      title: action === 'grant' ? `${member.name} is now an admin` : `${member.name} is no longer an admin`,
+      title: `${member.name}: ${role} access ${action === 'grant' ? 'granted' : 'removed'}`,
     })
     reload()
     // Keep the session's roles current in case the change touched the signed-in user.
@@ -47,6 +64,21 @@ export default function StaffTab() {
 
   return (
     <Stack gap="4">
+      {historyTarget && <RecoveryHistory key={historyTarget.id} member={historyTarget} onClose={() => setHistoryTarget(null)} />}
+      {recoveryTarget && (
+        <Stack borderWidth="1px" borderRadius="md" p="4" gap="3" role="region" aria-label="Browser recovery">
+          <Text fontWeight="bold">Browser recovery: {recoveryTarget.name} ({recoveryTarget.username})</Text>
+          {recovery ? <>
+            <Text>Give this ID to the employee after verifying their identity. It is shown only here and can be used once with their AD password.</Text>
+            <Input aria-label="Recovery ID" readOnly value={recovery.recoveryId} fontFamily="mono" />
+            <Text>Expires: {formatShortDate(recovery.expiresAt)}, {formatTime(recovery.expiresAt)} WAT. Their previous browser access has been revoked.</Text>
+          </> : <>
+            <Text>This revokes their existing browser access immediately. Confirm the employee requested recovery before issuing an ID.</Text>
+            <Button onClick={() => void recoverBrowser()} loading={issuing}>Revoke browser and issue recovery ID</Button>
+          </>}
+          <Button variant="outline" disabled={issuing} onClick={() => { setRecoveryTarget(null); setRecovery(null) }}>Close</Button>
+        </Stack>
+      )}
       <Flex gap="4" align="center" wrap="wrap">
         <Input
           type="search"
@@ -79,7 +111,11 @@ export default function StaffTab() {
           <StaffTable
             rows={state.status === 'ready' ? state.data.items : null}
             currentUserId={user?.id}
-            onChangeRole={(member, action) => setPending({ member, action })}
+            isSuperAdmin={user?.roles.includes('superadmin')}
+            onChangeRole={(member, action, role) => setPending({ member, action, role })}
+            onRecoverBrowser={user?.persistentBrowser ? (member) => { setHistoryTarget(null); setRecoveryTarget(member); setRecovery(null) } : undefined}
+            onHistory={member => { setRecoveryTarget(null); setRecovery(null); setHistoryTarget(member) }}
+            onChangeStatus={setStatusTarget}
           />
           {state.status === 'ready' && (
             <Pagination
@@ -93,6 +129,9 @@ export default function StaffTab() {
       )}
 
       <RoleChangeDialog change={pending} onClose={() => setPending(null)} onChanged={handleChanged} />
+      {statusTarget && <AccountStatusDialog key={statusTarget.id} member={statusTarget} onClose={() => setStatusTarget(null)}
+        onChanged={() => { setStatusTarget(null); setRecoveryTarget(null); setRecovery(null); setHistoryTarget(null); reload() }} />}
     </Stack>
   )
 }
+
