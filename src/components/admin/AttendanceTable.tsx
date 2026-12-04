@@ -11,22 +11,16 @@ import { useState } from 'react'
 import type { AttendanceRecord, AttendanceSort } from '../../api/types'
 import { formatShortDate, formatTime } from '../../lib/time'
 import { Hint } from '../Hint'
+import { EmptyState } from '../EmptyState'
+import { SortIcon } from './SortIcon'
 
 export interface AttendanceTableProps {
   /** The rows to show, or null while loading (renders skeleton rows). */
   rows: AttendanceRecord[] | null
   sort: AttendanceSort
   onSortChange: (sort: AttendanceSort) => void
-}
-
-/** Small drawn chevron: up, down, or both (unsorted). */
-function SortIcon({ direction }: { direction: 'asc' | 'desc' | null }) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path d="M3 4.5L6 1.5l3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity={direction === 'desc' ? 0.25 : 1} />
-      <path d="M3 7.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity={direction === 'asc' ? 0.25 : 1} />
-    </svg>
-  )
+  emptyTitle?: string
+  emptyDescription?: string
 }
 
 /** Header cell that toggles sorting on one field (Date/Time share `clockedInAt`). */
@@ -90,11 +84,11 @@ function CopyButton({ value }: { value: string }) {
 const SKELETON_ROWS = 8
 
 /** @returns The attendance table inside a horizontally scrolling container. */
-export function AttendanceTable({ rows, sort, onSortChange }: AttendanceTableProps) {
+export function AttendanceTable({ rows, sort, onSortChange, emptyTitle = 'No check-ins match these filters', emptyDescription = 'Try another date or clear your search to see more attendance records.' }: AttendanceTableProps) {
   return (
-    <Table.ScrollArea borderWidth="1px" borderRadius="lg">
+    <Table.ScrollArea borderWidth="1px" borderColor="gray.200" borderRadius="xl" maxH="65vh" bg="white">
       {/* minW keeps columns from squashing on tablet; the container scrolls instead of the page. */}
-      <Table.Root size="md" minW="760px" interactive>
+      <Table.Root size="md" minW="760px" interactive stickyHeader css={{ '& th': { px: '5', py: '3', bg: 'gray.50', color: 'gray.600', fontSize: 'xs' }, '& td': { px: '5', py: '4' }, '& tbody tr:hover': { bg: 'brand.subtle' } }}>
         <Table.Header>
           <Table.Row bg="bg.subtle">
             <Table.ColumnHeader>ID</Table.ColumnHeader>
@@ -126,7 +120,7 @@ export function AttendanceTable({ rows, sort, onSortChange }: AttendanceTablePro
                   <CopyButton value={row.id} />
                 </Flex>
               </Table.Cell>
-              <Table.Cell fontWeight="medium">{row.employee.name}</Table.Cell>
+              <Table.Cell fontWeight="medium">{row.employee.name}<Text fontSize="xs" color="fg.muted" mt="1">{row.employee.username}</Text></Table.Cell>
               <Table.Cell whiteSpace="nowrap">{formatShortDate(row.clockedInAt)}</Table.Cell>
               <Table.Cell whiteSpace="nowrap" css={{ fontVariantNumeric: 'tabular-nums' }}>
                 {formatTime(row.clockedInAt)}
@@ -155,9 +149,7 @@ export function AttendanceTable({ rows, sort, onSortChange }: AttendanceTablePro
       </Table.Root>
 
       {rows !== null && rows.length === 0 && (
-        <Box py="12" textAlign="center">
-          <Text color="fg.muted">No clock-ins match these filters.</Text>
-        </Box>
+        <EmptyState title={emptyTitle} description={emptyDescription} />
       )}
     </Table.ScrollArea>
   )

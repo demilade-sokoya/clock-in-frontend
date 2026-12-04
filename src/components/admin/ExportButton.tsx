@@ -18,6 +18,9 @@ import { toaster } from '../../theme/toaster'
 import { Hint } from '../Hint'
 
 export interface ExportButtonProps {
+  timeFrom?: string
+  timeTo?: string
+  sort?: import('../../api/types').AttendanceSort
   /** Current search text (same filter as the list). */
   q?: string
   /** Inclusive WAT start date. A date range is REQUIRED for an export. */
@@ -47,17 +50,17 @@ function failureMessage(error: unknown): string {
  * @returns The Export CSV button; disabled with a tooltip for an unusable range, and
  *   disabled with "Exporting…" while a request is running.
  */
-export function ExportButton({ q, from, to }: ExportButtonProps) {
+export function ExportButton({ q, from, to, timeFrom, timeTo, sort }: ExportButtonProps) {
   const { reportError } = useAdmin()
   const [busy, setBusy] = useState(false)
-  const blocked = blockedReason(from, to)
+  const blocked = blockedReason(from, to) || (timeFrom && timeTo && timeFrom > timeTo ? 'Choose a valid time range.' : undefined)
 
   async function handleExport() {
     if (busy || blocked) return
     setBusy(true)
     try {
       // BACKEND: GET /admin/attendance/export?q&from&to → text/csv + Content-Disposition.
-      const { blob, contentDisposition } = await exportAttendance({ q, from, to })
+      const { blob, contentDisposition } = await exportAttendance({ q, from, to, timeFrom, timeTo, sort })
       // Prefer the server's file name; fall back to the documented pattern when the header is
       // missing (e.g. a cross-origin API that doesn't expose Content-Disposition).
       const filename = parseContentDispositionFilename(contentDisposition) ?? `attendance_${from}_to_${to}.csv`

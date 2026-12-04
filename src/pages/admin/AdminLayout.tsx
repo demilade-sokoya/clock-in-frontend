@@ -30,7 +30,7 @@ const quietLink = {
 
 /** @returns The admin dashboard shell. */
 export default function AdminLayout() {
-  const { signOut, refresh } = useSession()
+  const { user, signOut, refresh } = useSession()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [offNetwork, setOffNetwork] = useState(false)
@@ -85,7 +85,8 @@ export default function AdminLayout() {
 
   return (
     <AdminContext.Provider value={context}>
-      <Box maxW="1280px" mx="auto" px={{ base: '4', md: '8' }} py={{ base: '4', md: '6' }}>
+      <Box bg="gray.50" minH="100dvh">
+      <Box maxW="1440px" mx="auto" px={{ base: '4', md: '8' }} py={{ base: '4', md: '8' }}>
         <Flex as="header" justify="space-between" align="center" gap="4" wrap="wrap">
           <Flex align="center" gap="4">
             <Image src={logo} alt="Greenwich Bank" h="9" w="auto" />
@@ -97,9 +98,9 @@ export default function AdminLayout() {
             <Button asChild {...quietLink}>
               <RouterLink to="/clock-in">Back to clock-in</RouterLink>
             </Button>
-            <Button {...quietLink} onClick={() => void signOut()}>
+            {!user?.persistentBrowser && <Button {...quietLink} onClick={() => void signOut()}>
               Sign out
-            </Button>
+            </Button>}
           </Flex>
         </Flex>
 
@@ -117,6 +118,7 @@ export default function AdminLayout() {
         <Box pt="6">
           <Outlet />
         </Box>
+      </Box>
       </Box>
     </AdminContext.Provider>
   )
