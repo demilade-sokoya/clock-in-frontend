@@ -1,5 +1,9 @@
 # Backend handoff: Staff Clock-In portal
 
+> **Update:** the backend now exists. This document is the original proposed contract. What was
+> actually built (AD via the channel API, superadmin role, browser recovery, device checks, account
+> status) is in [BACKEND_IMPLEMENTATION.md](BACKEND_IMPLEMENTATION.md); where the two differ, that file wins.
+
 The front end is complete and runs end to end against MSW mocks. This document tells you
 what the real API must do. Read this plus `src/api/types.ts` and `src/mocks/handlers.ts`;
 you should not need to read any component.
