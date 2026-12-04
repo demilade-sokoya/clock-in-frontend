@@ -6,34 +6,13 @@
  * Talks to: nothing directly; all network access goes through src/auth and src/api.
  * If a valid session already exists the user is redirected straight to /clock-in.
  */
-import { Alert, Button, Field, Heading, IconButton, Input, InputGroup, Stack, Text } from '@chakra-ui/react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Alert, Button, Field, Heading, Input, InputGroup, Stack } from '@chakra-ui/react'
+import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useSession } from '../auth/session-context'
 import { AuthLayout } from '../components/AuthLayout'
-import { env } from '../config/env'
 import { normaliseUsername, validateUsername } from '../lib/username'
-
-const LAST_USERNAME_KEY = 'clockin.lastUsername'
-
-/** @returns The username remembered on this device, or '' (storage may be blocked). */
-function loadLastUsername(): string {
-  try {
-    return localStorage.getItem(LAST_USERNAME_KEY) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-/** Remembers the username (never the password) for next time on this device. */
-function saveLastUsername(username: string): void {
-  try {
-    localStorage.setItem(LAST_USERNAME_KEY, username)
-  } catch {
-    // Storage unavailable: the user just retypes it next time.
-  }
-}
 
 /**
  * Maps an API error code to the user-facing message.
@@ -45,6 +24,11 @@ function saveLastUsername(username: string): void {
 function messageFor(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
+      case 'ACCOUNT_DISABLED':
+        return 'Your account is disabled. Contact HR or an administrator.'
+      case 'BROWSER_RECOVERY_REQUIRED':
+      case 'BROWSER_ASSIGNED':
+        return error.message
       case 'INVALID_CREDENTIALS':
         return 'Username or password is incorrect.'
       case 'ACCOUNT_LOCKED':
@@ -61,20 +45,14 @@ function messageFor(error: unknown): string {
 /** @returns The Login page. */
 export default function LoginPage() {
   const { status, signIn } = useSession()
-  // Read once: whether we prefilled decides which field gets focus.
-  const [initialUsername] = useState(loadLastUsername)
-  const [username, setUsername] = useState(initialUsername)
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [recoveryId, setRecoveryId] = useState('')
+  const [needsRecovery, setNeedsRecovery] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [usernameError, setUsernameError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const passwordRef = useRef<HTMLInputElement>(null)
-
-  // Returning user: the username is filled in, so put the cursor in the password field.
-  useEffect(() => {
-    if (initialUsername) passwordRef.current?.focus()
-  }, [initialUsername])
 
   // A valid session already exists → skip Login.
   if (status === 'authenticated') return <Navigate to="/clock-in" replace />
@@ -97,10 +75,10 @@ export default function LoginPage() {
     setFormError(null)
     setSubmitting(true)
     try {
-      await signIn(normalised, password)
-      saveLastUsername(normalised)
+      await signIn(normalised, password, needsRecovery ? recoveryId : undefined)
       // On success the session status flips to 'authenticated' and the redirect above runs.
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'BROWSER_RECOVERY_REQUIRED') setNeedsRecovery(true)
       setFormError(messageFor(error))
     } finally {
       // Why: the password should not linger in memory/React state after being sent,
@@ -127,13 +105,6 @@ export default function LoginPage() {
 
           <Field.Root invalid={usernameError !== null}>
             <Field.Label>Username</Field.Label>
-            <InputGroup
-              endElement={
-                <Text color="fg.muted" fontSize="sm" pe="1" whiteSpace="nowrap">
-                  @{env.emailDomain}
-                </Text>
-              }
-            >
               <Input
                 minH="11"
                 size="lg"
@@ -143,15 +114,13 @@ export default function LoginPage() {
                   setUsernameError(null)
                 }}
                 onBlur={handleUsernameBlur}
-                // Reserve room for the fixed domain suffix so typed text never runs underneath it.
-                pe="13rem"
-                placeholder="firstName.lastName"
+                placeholder="firstname.lastname"
+                _placeholder={{ color: 'gray.500', fontSize: 'md', fontWeight: 'normal' }}
                 autoComplete="username"
                 autoCapitalize="off"
                 spellCheck={false}
-                autoFocus={!initialUsername}
+                autoFocus
               />
-            </InputGroup>
             <Field.HelperText>Use the same username and password as your work computer.</Field.HelperText>
             <Field.ErrorText>{usernameError}</Field.ErrorText>
           </Field.Root>
@@ -160,30 +129,43 @@ export default function LoginPage() {
             <Field.Label>Password</Field.Label>
             <InputGroup
               endElement={
-                <IconButton
+                <Button
+                  type="button"
                   variant="ghost"
                   size="sm"
                   minW="11"
                   minH="11"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setShowPassword((v) => !v)}
                 >
-                  <Text fontSize="xs">{showPassword ? 'Hide' : 'Show'}</Text>
-                </IconButton>
+                  {showPassword ? 'Hide' : 'Show'}
+                </Button>
               }
             >
               <Input
                 minH="11"
-                ref={passwordRef}
                 size="lg"
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
+                pe="4.5rem"
+                css={{ '&::-ms-reveal': { display: 'none' }, '&::-ms-clear': { display: 'none' } }}
               />
             </InputGroup>
           </Field.Root>
 
+
+          {needsRecovery && (
+            <Field.Root>
+              <Field.Label>Recovery ID from HR/admin</Field.Label>
+              <Input value={recoveryId} onChange={(event) => setRecoveryId(event.target.value)}
+                autoComplete="off" spellCheck={false} maxLength={100} placeholder="Enter your single-use recovery ID" />
+              <Field.HelperText>Contact HR or an administrator. Enter the ID along with your AD username and password to register this browser.</Field.HelperText>
+            </Field.Root>
+          )}
           <Button type="submit" size="xl" minH="12" colorPalette="brand" loading={submitting} disabled={submitting}>
             Sign in
           </Button>
@@ -192,3 +174,5 @@ export default function LoginPage() {
     </AuthLayout>
   )
 }
+
+

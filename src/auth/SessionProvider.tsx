@@ -7,7 +7,8 @@
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Me, Role } from '../api/types'
-import { setUnauthorizedHandler } from '../api/client'
+import { request, setUnauthorizedHandler } from '../api/client'
+import { clearSessionActivity, markSessionActive, watchInactivity } from './inactivity'
 import * as authService from './authService'
 import { SessionContext, type SessionStatus, type SessionValue } from './session-context'
 
@@ -22,6 +23,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null>(null)
 
   const clear = useCallback(() => {
+    clearSessionActivity()
     setUser(null)
     setStatus('unauthenticated')
   }, [])
@@ -51,16 +53,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(undefined)
   }, [clear])
 
-  const signIn = useCallback(async (username: string, password: string) => {
-    const me = await authService.login(username, password)
+  const signIn = useCallback(async (username: string, password: string, recoveryId?: string) => {
+    const me = await authService.login(username, password, recoveryId)
+    markSessionActive()
     setUser(me)
     setStatus('authenticated')
   }, [])
 
   const signOut = useCallback(async () => {
-    await authService.logout()
     clear()
+    await authService.logout()
   }, [clear])
+
+  useEffect(() => {
+    if (status !== 'authenticated' || user?.persistentBrowser) return
+    return watchInactivity(
+      () => { void signOut() },
+      () => { void request('POST', '/auth/activity').catch(() => { /* 401 already clears the session. */ }) },
+    )
+  }, [status, signOut, user?.persistentBrowser])
 
   const refresh = useCallback(async () => {
     try {
@@ -75,7 +86,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const roles = user?.roles ?? NO_ROLES
 
   const value = useMemo<SessionValue>(
-    () => ({ status, user, roles, isAdmin: roles.includes('admin'), signIn, signOut, refresh }),
+    () => ({ status, user, roles, isAdmin: roles.includes('admin') || roles.includes('superadmin'), signIn, signOut, refresh }),
     [status, user, roles, signIn, signOut, refresh],
   )
 

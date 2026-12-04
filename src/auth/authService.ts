@@ -25,12 +25,12 @@ import type { Me } from '../api/types'
  * @throws {ApiError} INVALID_CREDENTIALS, ACCOUNT_LOCKED, TOO_MANY_ATTEMPTS, STAFF_NOT_FOUND,
  *   NETWORK_ERROR or SERVER_ERROR.
  */
-export async function login(username: string, password: string): Promise<Me> {
+export async function login(username: string, password: string, recoveryId?: string): Promise<Me> {
   // TODO(open-item-2): device binding (lock an account to one registered device?) is undecided.
   // If adopted, a device identifier would be sent/registered here.
   // TODO(open-item-5): the AD bind format (UPN vs DOMAIN\user) is built by the backend, not here.
   // BACKEND: POST /auth/login { username, password } → 204 + session cookie.
-  await authApi.login({ username, password })
+  await authApi.login({ username, password, recoveryId })
   // BACKEND: GET /me → 200 { id, firstName, lastName, email, roles }; 403 STAFF_NOT_FOUND if the AD
   // account has no staff record (surfaced on the Login screen).
   return authApi.getMe()

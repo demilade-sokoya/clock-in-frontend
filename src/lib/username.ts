@@ -33,8 +33,6 @@ export type UsernameError = string | null
  */
 export function validateUsername(username: string): UsernameError {
   if (username.length === 0) return 'Enter your username.'
-  if (/\s/.test(username)) return 'Your username should not contain spaces.'
-  // Any "@" left after stripping the company domain means a different domain was entered.
-  if (username.includes('@')) return `Enter just your username, without @ or a domain.`
+  if (username.length > 200) return 'Your username must be 200 characters or fewer.'
   return null
 }
