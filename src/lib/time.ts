@@ -27,6 +27,7 @@ export function formatTime(iso: string): string {
     timeZone: TIME_ZONE,
     hour: 'numeric',
     minute: '2-digit',
+    second: '2-digit',
   })
 }
 
@@ -77,15 +78,17 @@ export function todayWat(): string {
 
 /**
  * @param date A Date (defaults to now), used for its WAT hour.
- * @returns "Good morning" (before 12:00), "Good afternoon" (before 17:00), else "Good evening".
+ * @returns WAT greeting: morning 05–12, afternoon 12–17, evening 17–21, night 21–05.
  */
 export function greeting(date: Date = new Date()): string {
   const hour = Number(
     new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', hourCycle: 'h23' }).format(date),
   )
+  if (hour < 5) return 'Good night'
   if (hour < 12) return 'Good morning'
   if (hour < 17) return 'Good afternoon'
-  return 'Good evening'
+  if (hour < 21) return 'Good evening'
+  return 'Good night'
 }
 
 /** Parses `YYYY-MM-DD` to a UTC-midnight timestamp, or NaN if malformed. */
@@ -163,6 +166,7 @@ export function formatTime24(iso: string): string {
     timeZone: TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hourCycle: 'h23',
   })
 }

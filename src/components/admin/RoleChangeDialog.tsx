@@ -15,6 +15,7 @@ import { useAdmin } from '../../pages/admin/admin-context'
 
 /** What the admin asked to do, and to whom. */
 export interface RoleChange {
+  role?: 'admin' | 'superadmin'
   member: StaffMember
   action: 'grant' | 'revoke'
 }
@@ -30,6 +31,8 @@ export interface RoleChangeDialogProps {
 /** Inline message for a failed role change. */
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === 'ROLE_FORBIDDEN') return 'Only a super admin can change this access.'
+    if (error.code === 'SELF_ROLE_CHANGE') return 'Another administrator must change your access.'
     if (error.code === 'LAST_ADMIN') return "You can't remove the last admin."
     if (error.code === 'STAFF_NOT_FOUND') return 'This person could not be found. Refresh the list and try again.'
   }
@@ -60,8 +63,8 @@ export function RoleChangeDialog({ change, onClose, onChanged }: RoleChangeDialo
     setError(null)
     try {
       // BACKEND: PUT / DELETE /admin/staff/:id/roles/admin → 204 (409 LAST_ADMIN when removing the last admin).
-      if (change.action === 'grant') await grantAdmin(change.member.id)
-      else await revokeAdmin(change.member.id)
+      if (change.action === 'grant') await grantAdmin(change.member.id, change.role)
+      else await revokeAdmin(change.member.id, change.role)
       onChanged(change)
     } catch (caught) {
       // Off-network / lost admin role take over the whole dashboard; everything else stays inline.
@@ -72,6 +75,7 @@ export function RoleChangeDialog({ change, onClose, onChanged }: RoleChangeDialo
   }
 
   const granting = current?.action === 'grant'
+  const roleLabel = current?.role === 'superadmin' ? 'super admin' : 'admin'
 
   return (
     <Dialog.Root
@@ -90,15 +94,15 @@ export function RoleChangeDialog({ change, onClose, onChanged }: RoleChangeDialo
             <Dialog.Header>
               <Dialog.Title>
                 {granting
-                  ? `Make ${current?.member.name} an admin?`
-                  : `Remove admin access from ${current?.member.name}?`}
+                  ? `Give ${current?.member.name} ${roleLabel} access?`
+                  : `Remove ${roleLabel} access from ${current?.member.name}?`}
               </Dialog.Title>
             </Dialog.Header>
             <Dialog.Body>
               <Text color="fg.muted">
                 {granting
-                  ? "They'll be able to view and export all attendance records and manage admin access."
-                  : "They'll keep their employee access."}
+                  ? `They'll be able to view and export attendance and manage ${roleLabel === 'super admin' ? 'admin and super-admin' : 'admin'} access.`
+                  : roleLabel === 'super admin' ? "They'll keep their admin and employee access." : "They'll keep their employee access."}
               </Text>
               {error && (
                 <Text color="fg.error" mt="3" role="alert">
@@ -116,7 +120,7 @@ export function RoleChangeDialog({ change, onClose, onChanged }: RoleChangeDialo
                 loading={busy}
                 onClick={confirm}
               >
-                {granting ? 'Make admin' : 'Remove admin'}
+                {granting ? `Make ${roleLabel}` : `Remove ${roleLabel}`}
               </Button>
             </Dialog.Footer>
           </Dialog.Content>

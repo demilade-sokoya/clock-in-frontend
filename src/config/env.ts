@@ -8,9 +8,7 @@
 /**
  * Parsed, typed environment configuration.
  * - apiBaseUrl: prefix for every API request ("" = same origin).
- * - useMocks: true when MSW should intercept requests. Defaults to true in `vite dev`
- *   and false in production builds when the variable is unset, so a production build
- *   never ships with mocks by accident.
+ * - useMocks: opt-in MSW demo; the real monolith API is the default in all environments.
  * - emailDomain: display-only company email domain.
  */
 export const env = {
@@ -18,7 +16,7 @@ export const env = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, ''),
   useMocks:
     import.meta.env.VITE_USE_MOCKS === undefined
-      ? import.meta.env.DEV
+      ? false
       : import.meta.env.VITE_USE_MOCKS === 'true',
   emailDomain: import.meta.env.VITE_EMAIL_DOMAIN ?? 'greenwichbankgroup.com',
 } as const

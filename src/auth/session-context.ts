@@ -23,7 +23,7 @@ export interface SessionValue {
    * Signs in. Resolves on success.
    * @throws {ApiError} see authService.login.
    */
-  signIn: (username: string, password: string) => Promise<void>
+  signIn: (username: string, password: string, recoveryId?: string) => Promise<void>
   /** Signs out on the server and clears local state. Never throws. */
   signOut: () => Promise<void>
   /**

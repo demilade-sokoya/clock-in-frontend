@@ -2,8 +2,8 @@
 
 React + TypeScript + Vite + Chakra UI v3. Staff sign in with their Active Directory username and
 password, then tap **Clock in**. Admins also get a dashboard to view, search and export clock-in
-records and to grant or remove the admin role. Front end only: the API is mocked with MSW until
-the backend is wired up.
+records and to grant or remove the admin role. The real backend (ASP.NET Core) is wired in; the MSW mock API is
+still available as an opt-in demo.
 
 | Route | Who | What |
 |---|---|---|
@@ -22,7 +22,8 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open http://localhost:5173. With mocks on, any non-empty username and password signs in, and a
+Mocks are **off by default**. To use them set `VITE_USE_MOCKS=true` in `.env`; otherwise run the
+backend on port 5080 (Vite proxies API calls to it). Open http://localhost:5173. With mocks on, any non-empty username and password signs in, and a
 username that isn't in the seeded data is created as an **admin** so you can open the dashboard
 straight away. Seeded data: 42 staff (3 admins) and about 60 days of weekday clock-ins.
 

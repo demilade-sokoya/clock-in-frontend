@@ -16,7 +16,7 @@ import logo from '../assets/logo.webp'
  * @param props.children Card content.
  * @returns The page shell with logo and card.
  */
-export function AuthLayout({ children }: { children: ReactNode }) {
+export function AuthLayout({ children, cardWidth = '440px' }: { children: ReactNode; cardWidth?: string }) {
   return (
     <Center
       minH="100dvh"
@@ -26,7 +26,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       gradientFrom="brand.50"
       gradientTo="white"
     >
-      <Stack gap={{ base: '6', lg: '8' }} align="center" w="full" maxW={{ base: 'full', lg: '440px' }}>
+      <Stack gap={{ base: '6', lg: '8' }} align="center" w="full" maxW={cardWidth}>
         <Image src={logo} alt="Greenwich Bank" h={{ base: '12', lg: '16' }} w="auto" />
         <Box
           w="full"

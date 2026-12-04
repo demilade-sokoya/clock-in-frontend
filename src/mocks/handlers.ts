@@ -57,6 +57,9 @@ function meFor(username: string): Me {
 }
 
 export const authHandlers = [
+  http.post(url('/auth/activity'), () => getSessionUsername()
+    ? new HttpResponse(null, { status: 204 })
+    : apiError(401, 'UNAUTHENTICATED', 'Not signed in')),
   // BACKEND: POST /auth/login → 204 + Set-Cookie (HttpOnly; Secure; SameSite=Lax).
   http.post(url('/auth/login'), async ({ request }) => {
     await latency()
@@ -197,12 +200,15 @@ function matchesQuery(record: MockAttendance, q: string): boolean {
  * Filters by search text and by the inclusive WAT date range. Records are stored in UTC and
  * compared against WAT day boundaries: `from` starts at 00:00 WAT, `to` ends at 24:00 WAT.
  */
-function filterAttendance(q: string, from: string, to: string): MockAttendance[] {
+function filterAttendance(q: string, from: string, to: string, params: URLSearchParams): MockAttendance[] {
   const start = watDayStartMs(from)
   const end = watDayStartMs(addDays(to, 1))
   return allAttendance().filter((r) => {
     const at = new Date(r.clockedInAt).getTime()
-    return at >= start && at < end && matchesQuery(r, q)
+    const time = formatTime24(r.clockedInAt)
+    const low = params.get('timeFrom') || '00:00:00'
+    const high = params.get('timeTo') || '23:59:59'
+    return at >= start && at < end && matchesQuery(r, q) && time >= (low.length === 5 ? `${low}:00` : low) && time <= (high.length === 5 ? `${high}:59` : high)
   })
 }
 
@@ -224,6 +230,17 @@ function csvCell(value: string): string {
 }
 
 export const adminAttendanceHandlers = [
+  http.get(url('/admin/attendance/summary'), async () => {
+    await latency()
+    const blocked = adminGate()
+    if (blocked) return blocked
+    const date = toWatDate()
+    const checkedIn = new Set(allAttendance().filter(r => toWatDate(r.clockedInAt) === date).map(r => r.employee.id))
+    const active = getStaff().filter(s => s.accountStatus === 'active')
+    const registered = active.filter(s => s.browserStatus === 'registered')
+    return HttpResponse.json({ date, checkInsToday: checkedIn.size, activeEmployees: active.length,
+      registeredActiveEmployees: registered.length, yetToCheckIn: registered.filter(s => !checkedIn.has(s.id)).length })
+  }),
   // BACKEND: GET /admin/attendance?q&from&to&page&pageSize&sort → 200 Paginated<AttendanceRecord>
   //   | 400 INVALID_RANGE | 401 | 403 FORBIDDEN | 403 NOT_ON_OFFICE_NETWORK.
   http.get(url('/admin/attendance'), async ({ request }) => {
@@ -239,7 +256,7 @@ export const adminAttendanceHandlers = [
     }
 
     const sort = (params.get('sort') as AttendanceSort | null) ?? 'clockedInAt:desc'
-    const records = getMockSwitch() === 'empty' ? [] : filterAttendance(params.get('q') ?? '', from, to)
+    const records = getMockSwitch() === 'empty' ? [] : filterAttendance(params.get('q') ?? '', from, to, params)
     const byTime = (a: MockAttendance, b: MockAttendance) => a.clockedInAt.localeCompare(b.clockedInAt)
     const byName = (a: MockAttendance, b: MockAttendance) => a.employee.name.localeCompare(b.employee.name)
     records.sort((a, b) => {
@@ -276,8 +293,14 @@ export const adminAttendanceHandlers = [
     }
 
     // Same filters as the list, but every page, newest first.
-    const records = getMockSwitch() === 'empty' ? [] : filterAttendance(params.get('q') ?? '', from, to)
-    records.sort((a, b) => b.clockedInAt.localeCompare(a.clockedInAt))
+    const records = getMockSwitch() === 'empty' ? [] : filterAttendance(params.get('q') ?? '', from, to, params)
+    records.sort((a, b) => {
+      const sort = params.get('sort')
+      if (sort === 'clockedInAt:asc') return a.clockedInAt.localeCompare(b.clockedInAt)
+      if (sort === 'name:asc') return a.employee.name.localeCompare(b.employee.name) || b.clockedInAt.localeCompare(a.clockedInAt)
+      if (sort === 'name:desc') return b.employee.name.localeCompare(a.employee.name) || b.clockedInAt.localeCompare(a.clockedInAt)
+      return b.clockedInAt.localeCompare(a.clockedInAt)
+    })
 
     const header = ['ID', 'Name', 'Username', 'Date (WAT)', 'Time (WAT)', 'Timestamp (ISO UTC)', 'IP', 'Machine name', 'User agent']
     const rows = records.map((r) =>

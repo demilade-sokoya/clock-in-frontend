@@ -15,16 +15,18 @@
  */
 
 /** A user's role. Every user is an `employee`; some are also `admin`. */
-export type Role = 'employee' | 'admin'
+export type Role = 'employee' | 'admin' | 'superadmin'
 
 /** POST /auth/login body. `username` is `firstName.lastName` with NO domain. */
 export interface LoginRequest {
   username: string
   password: string
+  recoveryId?: string
 }
 
 /** GET /me → 200. `roles` is used ONLY to show/hide UI and guard routes (the backend enforces it). */
 export interface Me {
+  persistentBrowser?: boolean
   id: string
   firstName: string
   lastName: string
@@ -63,6 +65,23 @@ export interface StaffMember {
   name: string
   username: string
   roles: Role[]
+  accountStatus: 'active' | 'disabled'
+  browserStatus: 'registered' | 'not_registered' | 'recovery_pending'
+}
+
+export interface RecoveryHistoryEvent {
+  id: number
+  at: string
+  action: string
+  actor: { name: string; username: string }
+}
+
+export interface AttendanceSummary {
+  date: string
+  checkInsToday: number
+  activeEmployees: number
+  registeredActiveEmployees: number
+  yetToCheckIn: number
 }
 
 /** Server-side pagination envelope. `page` is 1-based. */
@@ -78,6 +97,8 @@ export type AttendanceSort = 'clockedInAt:desc' | 'clockedInAt:asc' | 'name:asc'
 
 /** Query params for GET /admin/attendance. `from`/`to` are inclusive WAT calendar dates. */
 export interface AttendanceQuery {
+  timeFrom?: string
+  timeTo?: string
   q?: string
   from: string
   to: string
@@ -88,6 +109,9 @@ export interface AttendanceQuery {
 
 /** Query params for GET /admin/attendance/export (same filters as the list, no paging). */
 export interface ExportQuery {
+  timeFrom?: string
+  timeTo?: string
+  sort?: AttendanceSort
   q?: string
   from: string
   to: string
@@ -102,6 +126,13 @@ export interface StaffQuery {
 
 /** Every error `code` the front end knows how to handle. */
 export type ApiErrorCode =
+  | 'ACCOUNT_DISABLED'
+  | 'BROWSER_RECOVERY_REQUIRED'
+  | 'BROWSER_ASSIGNED'
+  | 'DEVICE_ALREADY_USED'
+  | 'DEVICE_IDENTITY_REQUIRED'
+  | 'ROLE_FORBIDDEN'
+  | 'SELF_ROLE_CHANGE'
   | 'INVALID_CREDENTIALS' // 401 on /auth/login
   | 'ACCOUNT_LOCKED' // 423 on /auth/login
   | 'TOO_MANY_ATTEMPTS' // 429 on /auth/login
